@@ -14,8 +14,13 @@ import org.jetbrains.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class ParamInfoManager {
+    private static final Map<Class<? extends FlagWatcher>, WatcherMethod[]> WATCHER_METHODS_FILTERED = new ConcurrentHashMap<>();
+    private static final Map<Class<? extends FlagWatcher>, WatcherMethod[]> WATCHER_METHODS_ALL = new ConcurrentHashMap<>();
+    private static final WatcherMethod[] EMPTY_WATCHER_METHODS = new WatcherMethod[0];
     private static List<ParamInfo> paramList;
     private static DisguiseMethods disguiseMethods;
     private static ParamInfoSoundGroup paramInfoSoundGroup;
@@ -82,7 +87,7 @@ public class ParamInfoManager {
 
     public static ParamInfo getParamInfo(DisguiseType disguiseType, String methodName) {
         for (WatcherMethod method : getDisguiseWatcherMethods(disguiseType.getWatcherClass())) {
-            if (!method.getMappedName().toLowerCase(Locale.ENGLISH).equals(methodName.toLowerCase(Locale.ENGLISH))) {
+            if (!method.getMappedName().equalsIgnoreCase(methodName)) {
                 continue;
             }
 
@@ -115,7 +120,13 @@ public class ParamInfoManager {
 
     public static WatcherMethod[] getDisguiseWatcherMethods(@Nullable Class<? extends FlagWatcher> watcherClass, boolean includeIgnored) {
         if (watcherClass == null) {
-            return new WatcherMethod[0];
+            return EMPTY_WATCHER_METHODS;
+        }
+
+        Map<Class<? extends FlagWatcher>, WatcherMethod[]> cache = includeIgnored ? WATCHER_METHODS_ALL : WATCHER_METHODS_FILTERED;
+        WatcherMethod[] cached = cache.get(watcherClass);
+        if (cached != null) {
+            return cached;
         }
 
         List<WatcherMethod> methods = new ArrayList<>(disguiseMethods.getMethods(watcherClass));
@@ -137,7 +148,9 @@ public class ParamInfoManager {
             return String.CASE_INSENSITIVE_ORDER.compare(m1.getMappedName(), m2.getMappedName());
         });
 
-        return methods.toArray(new WatcherMethod[0]);
+        WatcherMethod[] result = methods.toArray(EMPTY_WATCHER_METHODS);
+        cache.put(watcherClass, result);
+        return result;
     }
 
     /**

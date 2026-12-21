@@ -19,6 +19,10 @@ public class WrappedManager {
      */
     private final static Map<Entity, IWrappedEntity<?>> wrappedEntityMap = new MapMaker().weakKeys().makeMap();
 
+    public static IWrappedEntity<?> getWrappedDirect(Entity entity) {
+        return entity == null ? null : wrappedEntityMap.get(entity);
+    }
+
     public static Optional<IWrappedEntity<?>> getWrappedIfExists(Entity entity) {
         return Optional.ofNullable(wrappedEntityMap.get(entity));
     }

@@ -89,10 +89,19 @@ public class PlayerSkinHandler implements Listener {
             skins.clear();
         }).build();
     private final boolean[] conflictingTypes = PacketsManager.getPacketsManager().createConflicting(true);
+    private volatile boolean hasEntries;
 
     public PlayerSkinHandler() {
         LibsDisguises.getScheduler().global().runAtFixedRate(() -> {
+            if (!hasEntries) {
+                return;
+            }
             getCache().asMap().forEach(this::doTeleport);
+            synchronized (this) {
+                if (getCache().asMap().isEmpty()) {
+                    hasEntries = false;
+                }
+            }
         }, 1, 1);
     }
 
@@ -120,6 +129,7 @@ public class PlayerSkinHandler implements Listener {
         skins.removeIf(skin -> skin.getDisguise().get() == disguise);
         skins.add(toReturn);
         getCache().put(player, skins);
+        hasEntries = true;
 
         return toReturn;
     }
@@ -218,7 +228,7 @@ public class PlayerSkinHandler implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     private synchronized void onUndisguise(UndisguiseEvent event) {
-        if (!event.getDisguise().isPlayerDisguise()) {
+        if (!hasEntries || !event.getDisguise().isPlayerDisguise()) {
             return;
         }
 
@@ -246,6 +256,9 @@ public class PlayerSkinHandler implements Listener {
             } else {
                 skins.remove(skin);
             }
+        }
+        if (getCache().asMap().isEmpty()) {
+            hasEntries = false;
         }
     }
 
@@ -378,28 +391,45 @@ public class PlayerSkinHandler implements Listener {
             return;
         }
 
-        List<PlayerSkin> removed = new ArrayList<>();
+        List<PlayerSkin> removed = null;
 
-        skins.removeIf(skin -> {
+        for (int i = 0; i < skins.size(); ) {
+            PlayerSkin skin = skins.get(i);
             if (!skin.canRemove(onMove)) {
-                return false;
+                i++;
+                continue;
             }
-
+            if (removed == null) {
+                removed = new ArrayList<>();
+            }
             removed.add(skin);
-            return true;
-        });
+            skins.remove(i);
+        }
 
-        removed.forEach(skin -> doPacketRemoval(player, skin));
+        if (removed != null) {
+            for (int i = 0; i < removed.size(); i++) {
+                doPacketRemoval(player, removed.get(i));
+            }
+        }
 
         if (!skins.isEmpty()) {
             return;
         }
 
         getCache().invalidate(player);
+        if (getCache().asMap().isEmpty()) {
+            hasEntries = false;
+        }
     }
 
     @EventHandler
     public void onMove(PlayerMoveEvent event) {
-        tryProcess(WrappedManager.getWrappedPlayer(event.getPlayer()), true);
+        if (!hasEntries) {
+            return;
+        }
+        IWrappedEntity<?> wrapped = WrappedManager.getWrappedDirect(event.getPlayer());
+        if (wrapped instanceof IWrappedPlayer) {
+            tryProcess((IWrappedPlayer) wrapped, true);
+        }
     }
 }
